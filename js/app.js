@@ -7,7 +7,7 @@ import { DEMO_FB2 } from './demo.js';
 import { coverSvg } from './cover.js';
 import * as L from './lesen.js';
 import * as Sp from './speak.js';
-import { TEST_LINES, playsText, nowText, EXAM_PLAYS } from './hoeren.js';
+import { TEST_LINES, playsText, nowText, EXAM_PLAYS, speechBox } from './hoeren.js';
 import * as Y from './sync.js';
 
 const $ = s => document.querySelector(s);
@@ -392,19 +392,7 @@ function testClick(e) {
   } else if (act === 'timer-off') { stopTimer(); showChapter(R.ci); }
   else if (act === 'finish') finishVariant(ch.vid, false);
   else if (act === 'review') showChapter(first + 1);
-  else if (act === 'rate-' || act === 'rate+') {
-    S.rate = +clamp((S.rate || 1) + (act === 'rate+' ? 0.1 : -0.1), 0.6, 1.3).toFixed(1); saveSettings();
-    const out = content.querySelector('.rate'); if (out) out.textContent = S.rate.toFixed(1).replace('.', ',') + '×';
-  } else if (act === 'low-' || act === 'low+') {
-    // тон мужских реплик хранится вместе с выбором голосов — на устройстве, у каждого телефона свой голос
-    const low = +clamp((+voicePrefs.low || Sp.LOW_DEFAULT) + (act === 'low+' ? 0.04 : -0.04), 0.5, 1).toFixed(2);
-    voicePrefs = { ...voicePrefs, low }; Sp.setPrefs(voicePrefs); DB.put('kv', voicePrefs, 'voices');
-    const out = content.querySelector('.low'); if (out) out.textContent = low.toFixed(2).replace('.', ',');
-    Sp.speak(TEST_LINES, { rate: S.rate || 1 });
-  } else if (act === 'voice-test') {
-    if (Sp.status() === 'none' || Sp.status() === 'off') toast('Немецкого голоса на устройстве нет — как его установить, написано выше', 6000);
-    else Sp.speak(TEST_LINES, { rate: S.rate || 1 }).then(ok => { if (!ok && Sp.wasSilent()) toast('Голос не начал говорить: проверьте звук и установлен ли немецкий голос', 7000); });
-  }
+  else if (voiceAct(act, content)) { /* скорость, тон, проверка голосов */ }
   else if (act === 'reset') {
     if (!confirm('Стереть ответы этого варианта и начать заново?')) return true;
     if (tTimer?.vid === ch.vid) stopTimer();
@@ -415,12 +403,29 @@ function testClick(e) {
   return true;
 }
 
+// Скорость речи, тон мужских реплик и проверка голосов: блок «Озвучка» стоит и в начале Hören, и в настройках приложения
+function voiceAct(act, root) {
+  if (act === 'rate-' || act === 'rate+') {
+    S.rate = +clamp((S.rate || 1) + (act === 'rate+' ? 0.1 : -0.1), 0.6, 1.3).toFixed(1); saveSettings();
+    const out = root.querySelector('.rate'); if (out) out.textContent = S.rate.toFixed(1).replace('.', ',') + '×';
+  } else if (act === 'low-' || act === 'low+') {
+    // тон мужских реплик хранится вместе с выбором голосов — на устройстве, у каждого телефона свой голос
+    const low = +clamp((+voicePrefs.low || Sp.LOW_DEFAULT) + (act === 'low+' ? 0.04 : -0.04), 0.5, 1).toFixed(2);
+    voicePrefs = { ...voicePrefs, low }; Sp.setPrefs(voicePrefs); DB.put('kv', voicePrefs, 'voices');
+    const out = root.querySelector('.low'); if (out) out.textContent = low.toFixed(2).replace('.', ',');
+    Sp.speak(TEST_LINES, { rate: S.rate || 1 });
+  } else if (act === 'voice-test') {
+    if (Sp.status() === 'none' || Sp.status() === 'off') toast('Немецкого голоса на устройстве нет — как его установить, написано выше', 6000);
+    else Sp.speak(TEST_LINES, { rate: S.rate || 1 }).then(ok => { if (!ok && Sp.wasSilent()) toast('Голос не начал говорить: проверьте звук и установлен ли немецкий голос', 7000); });
+  } else return false;
+  return true;
+}
 // Hören: прочитать текст группы вслух. Повторное нажатие останавливает; счётчик растёт, когда текст дослушан до конца.
 let playing = null;
 // Какой голос считать женским и какой мужским — выбор пользователя; хранится только на этом устройстве (голоса у устройств разные)
 let voicePrefs = {};
-content.addEventListener('change', e => {
-  const sel = e.target.closest('select[data-voice]');
+document.addEventListener('change', e => {
+  const sel = e.target.closest?.('select[data-voice]');
   if (!sel) return;
   voicePrefs = { ...voicePrefs, [sel.dataset.voice]: sel.value || undefined };
   Sp.setPrefs(voicePrefs); DB.put('kv', voicePrefs, 'voices');
@@ -887,7 +892,12 @@ function renderSettings() {
   $('#set-model').innerHTML = modelsFor(S.key).map(([id, n]) => `<option value="${id}" ${id === S.model ? 'selected' : ''}>${n}</option>`).join('');
   $('#set-level').value = S.level;
   renderCloud(); renderInstall(); Y.warmUp();
+  renderVoice();
+  if (Sp.status() !== 'ok') Sp.ready().then(() => { if (current === 'settings') renderVoice(); }); // список голосов браузер отдаёт не сразу
 }
+// Голос для Hören: те же скорость, тон и выбор голосов, что на первой странице книги Hören B1
+const renderVoice = () => { $('#set-voice').innerHTML = speechBox({ rate: () => S.rate || 1, voices: () => voicePrefs }); };
+$('#set-voice').addEventListener('click', e => { const act = e.target.closest('[data-t]')?.dataset.t; if (act) voiceAct(act, $('#set-voice')); });
 
 // Синхронизация и копия файлом
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'только что' : m < 60 ? m + ' мин назад' : new Date(t).toLocaleString('ru'); };

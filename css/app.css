@@ -244,3 +244,11 @@ h1 { font-size: 20px; margin: 0; letter-spacing: -.01em; }
 #r-content .now:empty { display: none; }
 #r-content .vsel { display: flex; flex-wrap: wrap; gap: .6em 1.2em; }
 #r-content .vsel select { margin-left: .4em; max-width: 14em; }
+/* тот же блок «Озвучка» в настройках приложения */
+#set-voice .speech { line-height: 1.5; }
+#set-voice .speech p { margin: 0 0 .8em; }
+#set-voice .speech .warn { color: #cf3f4f; font-weight: 600; }
+#set-voice .speech .rate, #set-voice .speech .low { display: inline-block; min-width: 3.2em; text-align: center; font-weight: 600; }
+#set-voice .speech button { margin: 0 .3em .3em 0; }
+#set-voice .vsel { display: flex; flex-direction: column; gap: .6em; }
+#set-voice .vsel label { display: flex; flex-direction: column; gap: 4px; }
