@@ -541,8 +541,25 @@ function initReader() {
   content.addEventListener('selectstart', e => { if (!e.target.closest?.('textarea') && e.target.nodeName !== 'TEXTAREA') e.preventDefault(); });
   if (/Android/.test(navigator.userAgent)) content.style.userSelect = 'none'; // в Chromium слово под пальцем находится и так; в Safari не проверено, там хватает selectstart
   view.addEventListener('contextmenu', e => { if (touchy) e.preventDefault(); });
+  // Щипок двумя пальцами меняет размер шрифта, а не масштаб страницы: увеличенная страница при чтении только мешает —
+  // строки уезжают за край. Пока пальцы на экране, текст перестраивается на глазах; страницы пересчитываются, когда их отпустили.
+  let pinch = null;
+  const spread = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  const pinchEnd = () => {
+    if (!pinch) return;
+    const changed = pinch.size !== pinch.size0;
+    pinch = null; skipClick = Date.now();
+    if (!changed) return;
+    applyLook(); renderLook(); saveSettings(); // пересчёт страниц с сохранением места чтения
+  };
   view.addEventListener('touchstart', e => {
     touchy = true; clearTimeout(press);
+    if (e.touches.length === 2 && R && !pick) {
+      const el = $('#look .step[data-k=size]');
+      pinch = { d0: spread(e.touches) || 1, size0: S.look.size, size: S.look.size, min: +el?.dataset.min || 12, max: +el?.dataset.max || 40 };
+      down = null; closeSheet();
+      return;
+    }
     if (e.touches.length !== 1 || e.target.closest('button, a')) return;
     const { clientX: x, clientY: y } = e.touches[0];
     down = { x, y };
@@ -554,11 +571,22 @@ function initReader() {
   }, { passive: true });
   view.addEventListener('touchmove', e => {
     const t = e.touches[0];
+    if (pinch) {
+      if (e.cancelable) e.preventDefault();
+      if (e.touches.length < 2) return;
+      const size = clamp(Math.round(pinch.size0 * spread(e.touches) / pinch.d0), pinch.min, pinch.max);
+      if (size !== pinch.size) {
+        pinch.size = S.look.size = size;
+        document.documentElement.style.setProperty('--size', size + 'px');
+        toast('Размер шрифта: ' + size, 1500);
+      }
+      return;
+    }
     if (pick) { if (e.cancelable) e.preventDefault(); pickMove(t.clientX, t.clientY); }
     else if (down && Math.hypot(t.clientX - down.x, t.clientY - down.y) > 10) clearTimeout(press);
   }, { passive: false });
-  view.addEventListener('touchend', e => { clearTimeout(press); if (pick) { if (e.cancelable) e.preventDefault(); pickEnd(); } }, { passive: false });
-  view.addEventListener('touchcancel', () => { clearTimeout(press); if (pick) { pick = null; clearMark(); } });
+  view.addEventListener('touchend', e => { clearTimeout(press); if (pinch) { if (e.touches.length < 2) pinchEnd(); return; } if (pick) { if (e.cancelable) e.preventDefault(); pickEnd(); } }, { passive: false });
+  view.addEventListener('touchcancel', () => { clearTimeout(press); pinchEnd(); if (pick) { pick = null; clearMark(); } });
   view.addEventListener('pointerdown', e => {
     if (e.pointerType !== 'mouse' || e.button || e.target.closest('button, a')) return;
     touchy = false;
@@ -600,7 +628,7 @@ function initReader() {
   let t0 = null;
   view.addEventListener('touchstart', e => { t0 = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null; }, { passive: true });
   view.addEventListener('touchend', e => {
-    if (!t0 || !paged() || pick || Date.now() - skipClick < 400) return;
+    if (!t0 || !paged() || pick || pinch || Date.now() - skipClick < 400) return;
     const dx = e.changedTouches[0].clientX - t0.x, dy = e.changedTouches[0].clientY - t0.y;
     if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5 && Date.now() - t0.t < 700) { closeSheet(); turn(dx < 0 ? 1 : -1); }
     t0 = null;

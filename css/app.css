@@ -95,7 +95,8 @@ h1 { font-size: 20px; margin: 0; letter-spacing: -.01em; }
 #r-timer { position: absolute; left: 50%; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
 #r-timer:not(:empty) ~ #r-pos, #r-status:has(#r-timer:not(:empty)) #r-chapter { max-width: 38%; }
 #r-timer.low { color: #d84315; font-weight: 600; }
-#r-view { touch-action: manipulation; }
+/* щипок на тексте меняет размер шрифта (app.js), поэтому масштабирование страницы браузером здесь выключено */
+#r-view { touch-action: pan-x pan-y; }
 #r-content { -webkit-touch-callout: none; }
 #r-pos { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .chrome { position: absolute; left: 0; right: 0; z-index: 5; display: flex; align-items: center; gap: 6px; padding: 8px 10px;
