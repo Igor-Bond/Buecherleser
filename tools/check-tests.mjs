@@ -1,5 +1,6 @@
 // Проверка вариантов Lesen B1 на формат: node tools/check-tests.mjs [файлы js/tests/vNN.js …]
 // Без аргументов проверяет все варианты из js/tests/index.js.
+// --dump — вывести тексты и задания без ключей (для независимой вычитки), --key — только ключи.
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
@@ -50,10 +51,26 @@ function check(v, name) {
   return { err, warn };
 }
 
-const files = process.argv.slice(2);
+const args = process.argv.slice(2), flags = args.filter(a => a.startsWith('--')), files = args.filter(a => !a.startsWith('--'));
 let variants;
 if (files.length) variants = await Promise.all(files.map(async f => [f, (await import(pathToFileURL(resolve(f)).href)).default]));
-else { const T = await import('../js/tests/index.js'); variants = [...T.LESEN_B1.variants, ...T.LESEN_B1_2.variants, ...T.LESEN_B1_3.variants].map(v => [v.id, v]); }
+else { const T = await import('../js/tests/index.js'); variants = [...T.LESEN_B1.variants, ...T.LESEN_B1_2.variants, ...T.LESEN_B1_3.variants, ...T.LESEN_L1.variants, ...T.LESEN_L2.variants, ...T.LESEN_L3.variants].map(v => [v.id, v]); }
+if (flags.includes('--dump') || flags.includes('--key')) {
+  const text = h => (h || '').replace(/<br\s*\/?>/g, '\n').replace(/<\/(p|div|h\d|li)>/g, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\n{2,}/g, '\n').trim();
+  for (const [, v] of variants) {
+    if (flags.includes('--key')) { console.log(v.id + ' ' + v.parts.flatMap(p => p.groups.flatMap(g => g.items)).map(it => it.n + ':' + it.a).join(' ')); continue; }
+    console.log('===== ' + v.id);
+    v.parts.forEach((p, pi) => {
+      console.log('\n--- Teil ' + (pi + 1) + ' — ' + text(p.instr));
+      for (const g of p.groups) {
+        if (g.html) console.log(text(g.html) + '\n');
+        for (const it of g.items) console.log(it.n + '. ' + text(it.q) + '   [' + (it.opts.length === 9 ? 'a–h oder x' : it.opts.map((o, k) => it.opts.length === 2 ? text(o) : 'abc'[k] + ') ' + text(o)).join(' | ')) + ']');
+      }
+    });
+  }
+  process.exit(0);
+}
+
 let bad = 0;
 const ids = new Set();
 for (const [name, v] of variants) {

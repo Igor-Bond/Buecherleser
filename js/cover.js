@@ -19,9 +19,15 @@ const MOTIF = {
   watch: '<circle cx="100" cy="102" r="31"/><path d="M100 102V83M100 102l13 8"/><path d="M91 60H109M100 60V71"/>',
   ear: '<path d="M70 106V98a30 30 0 0 1 60 0v8"/><rect x="62" y="104" width="16" height="28" rx="6"/><rect x="122" y="104" width="16" height="28" rx="6"/><path d="M93 112v12M100 106v24M107 112v12"/>',
   talk: '<path d="M64 70h50a8 8 0 0 1 8 8v24a8 8 0 0 1-8 8H88l-14 12v-12h-10a8 8 0 0 1-8-8V78a8 8 0 0 1 8-8Z"/><path d="M128 92h8a8 8 0 0 1 8 8v20a8 8 0 0 1-8 8h-6v10l-12-10h-18"/><path d="M72 86h34M72 96h22"/>',
+  // три ступени сложности: закрашено столько столбиков, какой уровень
+  bars1: '<rect x="66" y="112" width="18" height="24" fill="INK"/><rect x="91" y="92" width="18" height="44"/><rect x="116" y="68" width="18" height="68"/><path d="M58 142H142"/>',
+  bars2: '<rect x="66" y="112" width="18" height="24" fill="INK"/><rect x="91" y="92" width="18" height="44" fill="INK"/><rect x="116" y="68" width="18" height="68"/><path d="M58 142H142"/>',
+  bars3: '<rect x="66" y="112" width="18" height="24" fill="INK"/><rect x="91" y="92" width="18" height="44" fill="INK"/><rect x="116" y="68" width="18" height="68" fill="INK"/><path d="M58 142H142"/>',
   leaf: '<path d="M68 128c0-40 24-64 64-64 0 40-24 64-64 64Z"/><path d="M68 128 114 82"/>',
 };
 const BY_WORD = [
+  [/^lesen\b.*level 1/i, 'bars1', '#7a4a1c'], [/^lesen\b.*level 2/i, 'bars2', '#7a2f24'], [/^lesen\b.*level 3/i, 'bars3', '#4a1f2e'],
+  [/^hören\b.*level 1/i, 'bars1', '#1f5560'], [/^hören\b.*level 2/i, 'bars2', '#263f66'], [/^hören\b.*level 3/i, 'bars3', '#2a2548'],
   [/^sprechen\b/i, 'talk', '#5a3d6b'],
   [/^hören\b.*prüfungsniveau/i, 'ear', '#2c3a5e'],
   [/^hören\b/i, 'ear', '#1f4f5c'],

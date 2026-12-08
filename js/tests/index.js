@@ -43,4 +43,34 @@ const LESEN_B1_2 = { title: 'Lesen B1 — aktuelle Themen', minutes: 45, variant
 // Третья книга — «Prüfungsniveau»: типы текстов и сложность как в настоящем экзамене (обзор сайта, объявления с сокращениями, заметки)
 const LESEN_B1_3 = { title: 'Lesen B1 — Prüfungsniveau', minutes: 45, variants: [v31, v32, v33, v34, v35, v36, v37, v38] };
 
-export { LESEN_B1, LESEN_B1_2, LESEN_B1_3 };
+import v41 from './v41.js';
+import v42 from './v42.js';
+import v43 from './v43.js';
+import v44 from './v44.js';
+import v45 from './v45.js';
+import v46 from './v46.js';
+import v47 from './v47.js';
+import v48 from './v48.js';
+import v51 from './v51.js';
+import v52 from './v52.js';
+import v53 from './v53.js';
+import v54 from './v54.js';
+import v55 from './v55.js';
+import v56 from './v56.js';
+import v57 from './v57.js';
+import v58 from './v58.js';
+import v61 from './v61.js';
+import v62 from './v62.js';
+import v63 from './v63.js';
+import v64 from './v64.js';
+import v65 from './v65.js';
+import v66 from './v66.js';
+import v67 from './v67.js';
+import v68 from './v68.js';
+
+// Три книги по нарастающей сложности, все — для подготовки к DTZ B1: Level 1 сложнее «Prüfungsniveau», Level 3 — верхняя граница B1
+const LESEN_L1 = { title: 'Lesen B1 — Level 1', minutes: 45, variants: [v41, v42, v43, v44, v45, v46, v47, v48] };
+const LESEN_L2 = { title: 'Lesen B1 — Level 2', minutes: 45, variants: [v51, v52, v53, v54, v55, v56, v57, v58] };
+const LESEN_L3 = { title: 'Lesen B1 — Level 3', minutes: 45, variants: [v61, v62, v63, v64, v65, v66, v67, v68] };
+
+export { LESEN_B1, LESEN_B1_2, LESEN_B1_3, LESEN_L1, LESEN_L2, LESEN_L3 };

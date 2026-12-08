@@ -1,20 +1,29 @@
 // Книга «Lesen B1»: варианты заданий по чтению, которые открываются в читалке как обычная книга.
 // Каждый вариант — семь «глав»: начало, пять частей и итог.
-import { LESEN_B1, LESEN_B1_2, LESEN_B1_3 } from './tests/index.js';
-import { HOEREN_B1, HOEREN_B1_2 } from './hoeren/index.js';
+import { LESEN_B1, LESEN_B1_2, LESEN_B1_3, LESEN_L1, LESEN_L2, LESEN_L3 } from './tests/index.js';
+import { HOEREN_B1, HOEREN_B1_2, HOEREN_L1, HOEREN_L2, HOEREN_L3 } from './hoeren/index.js';
 import * as H from './hoeren.js';
 
-// Ответы всех вариантов всех книг лежат в одном хранилище, поэтому id вариантов не повторяются (v01–v20, v21–v28, v31–v38, h01–h08, h11–h18).
+// Ответы всех вариантов всех книг лежат в одном хранилище, поэтому id вариантов не повторяются (v01–v20, v21–v28, v31–v38, v41–v48, v51–v58, v61–v68, h01–h08, h11–h18, h21–h28, h31–h38, h41–h48).
 // b1 и a2 — сколько верных ответов примерно соответствует уровню (на экзамене чтение и аудирование оцениваются вместе: 33 и 20 из 45).
 const LESEN = { minutes: LESEN_B1.minutes, total: 25, b1: 19, a2: 11 };
 export const BOOKS = [
   { id: 'lesen-b1', title: 'Lesen B1 — Prüfungstraining', label: 'Prüfungstraining', note: 'Формат DTZ', variants: LESEN_B1.variants, ...LESEN },
   { id: 'lesen-b1-2', title: 'Lesen B1 — aktuelle Themen', label: 'aktuelle Themen', note: 'Формат DTZ · темы экзаменов осени 2026', variants: LESEN_B1_2.variants, ...LESEN },
   { id: 'lesen-b1-3', title: 'Lesen B1 — Prüfungsniveau', label: 'Prüfungsniveau', note: 'Формат DTZ · тексты как на экзамене, сложнее', variants: LESEN_B1_3.variants, ...LESEN },
+  { id: 'lesen-b1-l1', title: 'Lesen B1 — Level 1', label: 'Level 1', note: 'Формат DTZ · сложнее книги «Prüfungsniveau»', variants: LESEN_L1.variants, ...LESEN },
+  { id: 'lesen-b1-l2', title: 'Lesen B1 — Level 2', label: 'Level 2', note: 'Формат DTZ · между Level 1 и Level 3', variants: LESEN_L2.variants, ...LESEN },
+  { id: 'lesen-b1-l3', title: 'Lesen B1 — Level 3', label: 'Level 3', note: 'Формат DTZ · очень сложно: верхняя граница B1', variants: LESEN_L3.variants, ...LESEN },
   { id: 'hoeren-b1', title: 'Hören B1 — Hörtraining', label: 'Hörtraining', note: 'Формат DTZ · читает голос устройства', variants: HOEREN_B1.variants,
     hoeren: true, minutes: HOEREN_B1.minutes, total: 20, b1: 15, a2: 9 },
   { id: 'hoeren-b1-2', title: 'Hören B1 — Prüfungsniveau', label: 'Prüfungsniveau', note: 'Формат DTZ · сложнее: тексты длиннее, ответы другими словами', variants: HOEREN_B1_2.variants,
     hoeren: true, minutes: HOEREN_B1_2.minutes, total: 20, b1: 15, a2: 9 },
+  { id: 'hoeren-b1-l1', title: 'Hören B1 — Level 1', label: 'Level 1', note: 'Формат DTZ · сложнее книги «Prüfungsniveau»', variants: HOEREN_L1.variants,
+    hoeren: true, minutes: 25, total: 20, b1: 15, a2: 9 },
+  { id: 'hoeren-b1-l2', title: 'Hören B1 — Level 2', label: 'Level 2', note: 'Формат DTZ · между Level 1 и Level 3', variants: HOEREN_L2.variants,
+    hoeren: true, minutes: 25, total: 20, b1: 15, a2: 9 },
+  { id: 'hoeren-b1-l3', title: 'Hören B1 — Level 3', label: 'Level 3', note: 'Формат DTZ · очень сложно: верхняя граница B1', variants: HOEREN_L3.variants,
+    hoeren: true, minutes: 25, total: 20, b1: 15, a2: 9 },
 ];
 export const bookMeta = b => ({
   id: b.id, test: true, title: b.title, label: b.label,
