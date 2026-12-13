@@ -792,6 +792,8 @@ async function renderAiTab() {
   try {
     const text = await explain({
       key: S.key, model: S.model, level: S.level, kind: c.kind, text: c.text, sentence: c.sentence, signal: ai.signal,
+      // без долгого «обдумывания»; слово при автовыборе модели разбирает самая быстрая — ответ начинается через долю секунды
+      fast: true, quick: c.kind === 'word' && (S.model || 'auto') === 'auto',
       onText: d => { acc += d; if (cur === c && tab === 'ai') body.innerHTML = head + `<div class="ai">${md(acc)}</div>`; },
     });
     c.ai = text;

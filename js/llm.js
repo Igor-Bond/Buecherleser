@@ -47,10 +47,19 @@ function prompt({ kind, text, sentence }) {
 
 // Как в wordschatz: спрашиваем у Google, какие модели доступны именно этому ключу, и ставим вперёд свежие flash-модели.
 // Список живёт до перезагрузки страницы; занятые модели запоминаем на пару минут, чтобы не стучаться в них снова.
-const G = { key: '', ranked: null, good: '', busy: new Map(), think: new Map() };
+const G = { key: '', ranked: null, good: '', quick: '', busy: new Map(), think: new Map() };
 // fast: просим модель не «обдумывать» ответ подолгу — у flash-моделей это главная задержка перед первым словом.
 // У разных поколений Gemini настройка называется по-разному, поэтому пробуем по очереди; не принята (400) — следующая, последняя — без настройки.
-const THINK = [{ thinkingConfig: { thinkingLevel: 'low' } }, { thinkingConfig: { thinkingBudget: 0 } }, null];
+const THINK = [{ thinkingConfig: { thinkingLevel: 'minimal' } }, { thinkingConfig: { thinkingLevel: 'low' } }, { thinkingConfig: { thinkingBudget: 0 } }, null];
+// Сеть и перегруженная модель могут не ответить вовсе: без предела ожидания разговор с партнёром зависал на «думает…».
+// HEAD — сколько ждать начала ответа (дальше пробуется следующая модель), STALL — сколько ждать очередной кусок уже идущего ответа,
+// HEDGE — через сколько, не дождавшись лучшей модели, параллельно спросить быструю.
+const HEAD = 12000, STALL = 20000, HEDGE = 3500;
+function linked(signal) {
+  const c = new AbortController();
+  if (signal?.aborted) c.abort(); else signal?.addEventListener('abort', () => c.abort(), { once: true });
+  return c;
+}
 const SKIP = /embedding|aqa|vision|image|imagen|tts|audio|veo|live|omni|genie|robotics|computer|gemma|learnlm/i;
 function rank(name) {
   if (!/^gemini/i.test(name) || SKIP.test(name)) return -1;
@@ -72,12 +81,13 @@ async function ranked(key, signal) {
 }
 async function fetchList(key, signal) {
   let r;
+  const ctl = linked(signal), t = setTimeout(() => ctl.abort(), 8000);
   try {
-    r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { signal, headers: { 'x-goog-api-key': key } });
+    r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { signal: ctl.signal, headers: { 'x-goog-api-key': key } });
   } catch (err) {
     if (signal?.aborted) throw err;
     throw new Error('Не удалось связаться с Google. Проверьте интернет.');
-  }
+  } finally { clearTimeout(t); }
   const data = await r.json().catch(() => null);
   if (!r.ok || !data) throw new Error([400, 401, 403].includes(r.status) ? 'Ключ Google не принят. Проверьте его.' : `Google не отдал список моделей (${r.status}).`);
   const list = (data.models || [])
@@ -104,7 +114,7 @@ export async function refreshModels(key) {
 }
 
 // Gemini: потоковый ответ через REST, без SDK
-async function gemini({ key, model, level, kind, text, sentence, sys, user, fast, onText, signal }) {
+async function gemini({ key, model, level, kind, text, sentence, sys, user, fast, quick, onText, signal }) {
   const base = {
     systemInstruction: { parts: [{ text: sys ?? system(level) }] },
     contents: [{ role: 'user', parts: [{ text: user ?? prompt({ kind, text, sentence }) }] }],
@@ -112,43 +122,94 @@ async function gemini({ key, model, level, kind, text, sentence, sys, user, fast
   // Сначала выбранная модель, затем остальные: перегрузка (503), лимит (429) и снятая модель (404) — повод попробовать следующую
   const all = await ranked(key, signal);
   const now = Date.now();
-  let queue = [...new Set([model, G.good, ...all])].filter(m => m && m !== 'auto');
+  // quick (реплика партнёра): важнее скорость, чем глубина, поэтому вперёд идут lite-модели
+  let queue = [...new Set(quick ? [G.quick, ...all.filter(m => /lite/i.test(m)), model, G.good, ...all] : [model, G.good, ...all])].filter(m => m && m !== 'auto');
   const free = queue.filter(m => !(G.busy.get(m) > now));
   queue = (free.length ? free : queue).slice(0, 6);
-  let r, last = 0, msg = '';
-  for (const m of queue) {
+  let last = 0, msg = '', fatal = false;
+  // Одна модель: перебор настроек «обдумывания», предел ожидания. Возвращает { r, ctl, m } или null (тогда last и msg говорят почему).
+  const attempt = async (m, outer) => {
     for (let vi = fast ? G.think.get(m) ?? 0 : THINK.length - 1; ; vi++) {
       const body = JSON.stringify(THINK[vi] ? { ...base, generationConfig: THINK[vi] } : base);
+      const ctl = linked(outer);
+      let slow = false, r;
+      const t = setTimeout(() => { slow = true; ctl.abort(); }, fast ? HEAD : HEAD * 2);
       try {
         r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:streamGenerateContent?alt=sse`, {
-          method: 'POST', signal, body,
+          method: 'POST', signal: ctl.signal, body,
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
         });
-      } catch (err) {
-        if (signal?.aborted) throw err;
-        throw new Error('Не удалось связаться с Google. Проверьте интернет.');
-      }
-      if (r.ok) { if (fast) G.think.set(m, vi); break; }
-      last = r.status;
-      msg = (await r.json().catch(() => null))?.error?.message || '';
-      if (!(last === 400 && THINK[vi] && !/API key/i.test(msg))) break; // настройку не приняли — пробуем следующую
+      } catch {
+        if (outer.aborted) return null;
+        if (!slow) throw new Error('Не удалось связаться с Google. Проверьте интернет.');
+        last = 503; msg = ''; G.busy.set(m, Date.now() + 120000); return null; // модель молчит — считаем её занятой
+      } finally { clearTimeout(t); }
+      if (r.ok) { if (fast) G.think.set(m, vi); return { r, ctl, m }; }
+      const status = r.status, text = (await r.json().catch(() => null))?.error?.message || '';
+      if (status === 400 && THINK[vi] && !/API key/i.test(text)) continue; // настройку не приняли — пробуем следующую
+      if (fast && status !== 400) G.think.set(m, vi);
+      last = status; msg = text;
+      if (![404, 429, 500, 503].includes(status)) { fatal = true; return null; }
+      G.busy.set(m, Date.now() + 120000);
+      if (G.good === m) G.good = '';
+      if (G.quick === m) G.quick = '';
+      return null;
     }
-    if (r.ok) { G.good = m; break; }
-    if (![404, 429, 500, 503].includes(last)) break;
-    G.busy.set(m, Date.now() + 120000);
-    if (G.good === m) G.good = '';
+  };
+  const chain = async (list, ctl) => {
+    for (const m of list) {
+      if (fatal || ctl.signal.aborted) return null;
+      const x = await attempt(m, ctl.signal);
+      if (x) return { ...x, own: ctl };
+    }
+    return null;
+  };
+  // Большие бесплатные модели часто перегружены и отвечают отказом лишь через 10–12 секунд. Поэтому для быстрых запросов:
+  // если лучшая модель не начала отвечать за HEDGE, параллельно спрашивается lite-модель, и берётся тот ответ, что пришёл первым.
+  const lite = fast && !quick ? queue.find(m => /lite/i.test(m)) : '';
+  const main = lite ? queue.filter(m => m !== lite) : queue;
+  const cA = linked(signal), cB = linked(signal);
+  let win;
+  if (!lite || !main.length) win = await chain(queue, cA);
+  else {
+    let started = false, resB;
+    const pA = chain(main, cA), pB = new Promise(res => { resB = res; });
+    const startB = () => { if (!started) { started = true; resB(chain([lite], cB)); } };
+    const timer = setTimeout(startB, HEDGE);
+    try {
+      win = await new Promise((res, rej) => {
+        let left = 2;
+        const done = x => { if (x) res(x); else if (!--left) res(null); };
+        pA.then(x => { if (!x) startB(); done(x); }, rej);
+        pB.then(done, () => done(null));
+      });
+    } finally { clearTimeout(timer); started = true; }
+    if (win) (win.own === cA ? cB : cA).abort();
   }
-  if (!r.ok) {
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+  if (!win) {
     if (last === 400 && /API key/i.test(msg) || last === 401 || last === 403) throw new Error('Ключ Google не принят. Проверьте его в настройках.');
     if (last === 429) throw new Error('Исчерпан лимит запросов Gemini на всех моделях. Попробуйте позже.');
     if (last === 404) throw new Error('Модели Gemini недоступны для вашего ключа.');
     if (last === 503 || last === 500) throw new Error('Все модели Gemini сейчас перегружены. Попробуйте через минуту.');
     throw new Error(`Ошибка Gemini (${last}): ${msg}`);
   }
+  const r = win.r, live = win.ctl;
+  if (quick) G.quick = win.m; else if (win.own === cA) G.good = win.m;
   const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
   let buf = '', out = '', blocked = '';
   for (;;) {
-    const { value, done } = await reader.read();
+    let value, done, stalled = false;
+    const t = setTimeout(() => { stalled = true; live.abort(); reader.cancel().catch(() => {}); }, STALL);
+    try { ({ value, done } = await reader.read()); } catch (err) {
+      if (signal?.aborted) throw err;
+      stalled = true;
+    } finally { clearTimeout(t); }
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    if (stalled) {
+      if (out) break; // ответ оборвался на середине — отдаём то, что успело прийти
+      throw new Error('Gemini начал отвечать и замолчал. Попробуйте ещё раз.');
+    }
     if (done) break;
     buf += value;
     const lines = buf.split(/\r?\n/); buf = lines.pop();
@@ -165,9 +226,9 @@ async function gemini({ key, model, level, kind, text, sentence, sys, user, fast
 }
 
 // sys и user — свой системный текст и свой запрос вместо разбора слова (так спрашивает раздел Sprechen); fast — отвечать без долгого обдумывания
-export async function explain({ key, model, level, kind, text, sentence, sys, user, fast, onText, signal }) {
+export async function explain({ key, model, level, kind, text, sentence, sys, user, fast, quick, onText, signal }) {
   model = modelOf(key, model);
-  if (isGoogle(key)) return gemini({ key, model, level, kind, text, sentence, sys, user, fast, onText, signal });
+  if (isGoogle(key)) return gemini({ key, model, level, kind, text, sentence, sys, user, fast, quick, onText, signal });
   try {
     Anthropic ??= (await import('https://esm.sh/@anthropic-ai/sdk')).default;
   } catch {
